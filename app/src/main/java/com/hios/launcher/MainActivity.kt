@@ -40,6 +40,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             HiOSApp(
                 apps = loadApps(),
+                showWelcome = !getSharedPreferences("hios_setup", MODE_PRIVATE).getBoolean("complete", false),
+                onWelcomeComplete = {
+                    getSharedPreferences("hios_setup", MODE_PRIVATE).edit().putBoolean("complete", true).apply()
+                },
                 onLaunch = { pkg -> packageManager.getLaunchIntentForPackage(pkg)?.let(::startActivity) }
             )
         }
@@ -57,8 +61,13 @@ class MainActivity : ComponentActivity() {
 data class AppEntry(val name: String, val packageName: String)
 
 @Composable
-private fun HiOSApp(apps: List<AppEntry>, onLaunch: (String) -> Unit) {
-    var page by remember { mutableStateOf("Home") }
+private fun HiOSApp(
+    apps: List<AppEntry>,
+    showWelcome: Boolean,
+    onWelcomeComplete: () -> Unit,
+    onLaunch: (String) -> Unit
+) {
+    var page by remember { mutableStateOf(if (showWelcome) "Welcome" else "Home") }
     var search by remember { mutableStateOf("") }
     var accentChoice by remember { mutableIntStateOf(0) }
     val accent = if (accentChoice == 0) Aqua else Lilac
@@ -71,11 +80,80 @@ private fun HiOSApp(apps: List<AppEntry>, onLaunch: (String) -> Unit) {
             )
         ) {
             when (page) {
+                "Welcome" -> WelcomeScreen(accent) {
+                    onWelcomeComplete()
+                    page = "Home"
+                }
                 "Apps" -> AppDrawer(apps, search, { search = it }, filtered, accent, onLaunch, { page = "Home" })
                 "Settings" -> SettingsPage(accentChoice, { accentChoice = it }, { page = "Home" })
                 "Store" -> StorePage { page = "Home" }
                 else -> HomeScreen(apps, accent, onLaunch, { page = it })
             }
+        }
+    }
+}
+
+
+@Composable
+private fun WelcomeScreen(accent: Color, onContinue: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+            .padding(horizontal = 28.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column {
+            Text("HiOS", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+            Spacer(Modifier.height(54.dp))
+            Box(
+                Modifier.size(104.dp).clip(RoundedCornerShape(34.dp))
+                    .background(Brush.linearGradient(listOf(accent, Lilac))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("H", color = Ink, fontSize = 56.sp, fontWeight = FontWeight.Black)
+            }
+            Spacer(Modifier.height(34.dp))
+            Text("A fresh start.\nA space that's yours.", color = Color.White, fontSize = 37.sp,
+                lineHeight = 43.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "Welcome to HiOS. Make your home screen feel like you, keep your favourite apps close, and enjoy a calmer way to move around your phone.",
+                color = Color(0xFFD0D9E8), fontSize = 15.sp, lineHeight = 24.sp
+            )
+            Spacer(Modifier.height(30.dp))
+            Surface(color = Color(0x553B5271), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    WelcomeFeature("⌂", "Your home", "A clean space for the apps you use most")
+                    WelcomeFeature("▦", "Everything in one place", "Find installed apps with the app drawer")
+                    WelcomeFeature("✦", "Make it yours", "Choose an accent colour in settings")
+                }
+            }
+        }
+        Column {
+            Button(
+                onClick = onContinue,
+                modifier = Modifier.fillMaxWidth().height(58.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink)
+            ) {
+                Text("Get started", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("You can change your launcher anytime in Android Settings.",
+                color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun WelcomeFeature(symbol: String, title: String, subtitle: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x443D5978)),
+            contentAlignment = Alignment.Center) {
+            Text(symbol, color = Aqua, fontSize = 21.sp)
+        }
+        Column {
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Muted, fontSize = 11.sp)
         }
     }
 }
