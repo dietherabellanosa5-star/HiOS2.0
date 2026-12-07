@@ -12,8 +12,8 @@ android {
         applicationId = "com.hios.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10009
-        versionName = "10.0.9"
+        versionCode = 20000
+        versionName = "2.0.0"
     }
 
     // Keep Java and Kotlin bytecode targets aligned for Android builds.
