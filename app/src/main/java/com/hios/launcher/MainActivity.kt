@@ -339,7 +339,7 @@ private fun SettingsPage(accentChoice: Int, onAccent: (Int) -> Unit, onBack: () 
         Spacer(Modifier.height(14.dp))
         SettingCard("Home screen", "Icon layout and favourites")
         SettingCard("App drawer", "Search and app list")
-        SettingCard("About HiOS", "Launcher preview • 0.2.0")
+        SettingCard("About HiOS", "Launcher release • 10.0.9")
         Spacer(Modifier.weight(1f))
         Text("HiOS is an Android launcher. It does not replace protected system panels or the lock screen.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
     }
