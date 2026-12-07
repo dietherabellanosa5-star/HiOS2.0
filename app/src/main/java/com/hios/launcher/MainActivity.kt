@@ -156,9 +156,9 @@ private fun HomeScreen(
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (favorites.isEmpty()) {
-                repeat(4) { index -> FavoriteIcon(listOf("Phone", "Messages", "Camera", "Browser")[index], accent, {}) }
+                repeat(4) { index -> FavoriteIcon(listOf("Phone", "Messages", "Camera", "Browser")[index], accent, Modifier.weight(1f)) {} }
             } else {
-                favorites.forEach { app -> FavoriteIcon(app.name, accent) { onLaunch(app.packageName) } }
+                favorites.forEach { app -> FavoriteIcon(app.name, accent, Modifier.weight(1f)) { onLaunch(app.packageName) } }
             }
         }
 
@@ -177,8 +177,8 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun FavoriteIcon(name: String, accent: Color, action: () -> Unit) {
-    Column(Modifier.weight(1f).clickable(onClick = action), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun FavoriteIcon(name: String, accent: Color, modifier: Modifier = Modifier, action: () -> Unit) {
+    Column(modifier.clickable(onClick = action), horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(color = Color(0xAA263A57), shape = RoundedCornerShape(21.dp), modifier = Modifier.size(58.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 Text(name.take(1).uppercase(), color = accent, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
