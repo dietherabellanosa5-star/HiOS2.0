@@ -1,9 +1,16 @@
 package com.hios.launcher
 
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,6 +20,12 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,140 +33,149 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.ImageView
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Ink = Color(0xFF080D19)
-private val Glass = Color(0xCC17243A)
-private val Muted = Color(0xFF9EABC2)
-private val Aqua = Color(0xFF77E4F5)
-private val Lilac = Color(0xFFB6A2FF)
+private val Night = Color(0xFF090D16)
+private val Panel = Color(0xFF171F2E)
+private val PanelSoft = Color(0xCC202B3D)
+private val White = Color(0xFFF5F7FB)
+private val Secondary = Color(0xFFA7B2C4)
+private val Blue = Color(0xFF8AB4FF)
+private val Pink = Color(0xFFE7A8D8)
+private val Green = Color(0xFF9ADBC1)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+
+        val prefs = getSharedPreferences("hios_preferences", MODE_PRIVATE)
+        val apps = loadApps()
         setContent {
-            HiOSApp(
-                apps = loadApps(),
-                showWelcome = !getSharedPreferences("hios_setup", MODE_PRIVATE).getBoolean("complete", false),
-                onWelcomeComplete = {
-                    getSharedPreferences("hios_setup", MODE_PRIVATE).edit().putBoolean("complete", true).apply()
+            HiOSRoot(
+                apps = apps,
+                prefs = prefs,
+                onLaunch = { packageName ->
+                    packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it) }
                 },
-                onLaunch = { pkg -> packageManager.getLaunchIntentForPackage(pkg)?.let(::startActivity) }
+                onOpenAndroidSettings = {
+                    startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS))
+                }
             )
         }
     }
 
-    private fun loadApps(): List<AppEntry> =
-        packageManager.queryIntentActivities(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
-        ).mapNotNull { info ->
-            val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
-            AppEntry(info.loadLabel(packageManager).toString(), pkg)
-        }.distinctBy { it.packageName }.sortedBy { it.name.lowercase() }
+    private fun loadApps(): List<AppEntry> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+            .mapNotNull { info ->
+                val activity = info.activityInfo ?: return@mapNotNull null
+                if (activity.packageName == packageName) return@mapNotNull null
+                AppEntry(
+                    name = info.loadLabel(packageManager).toString(),
+                    packageName = activity.packageName,
+                    icon = info.loadIcon(packageManager)
+                )
+            }
+            .distinctBy { it.packageName }
+            .sortedBy { it.name.lowercase(Locale.getDefault()) }
+    }
 }
 
-data class AppEntry(val name: String, val packageName: String)
+data class AppEntry(val name: String, val packageName: String, val icon: Drawable)
 
 @Composable
-private fun HiOSApp(
+private fun HiOSRoot(
     apps: List<AppEntry>,
-    showWelcome: Boolean,
-    onWelcomeComplete: () -> Unit,
-    onLaunch: (String) -> Unit
+    prefs: android.content.SharedPreferences,
+    onLaunch: (String) -> Unit,
+    onOpenAndroidSettings: () -> Unit
 ) {
-    var page by remember { mutableStateOf(if (showWelcome) "Welcome" else "Home") }
-    var search by remember { mutableStateOf("") }
-    var accentChoice by remember { mutableIntStateOf(0) }
-    val accent = if (accentChoice == 0) Aqua else Lilac
-    val filtered = apps.filter { it.name.contains(search, ignoreCase = true) }
+    var page by remember { mutableStateOf("home") }
+    var query by remember { mutableStateOf("") }
+    var accentIndex by remember { mutableIntStateOf(prefs.getInt("accent", 0)) }
+    var showLabels by remember { mutableStateOf(prefs.getBoolean("labels", true)) }
+    var compactIcons by remember { mutableStateOf(prefs.getBoolean("compact_icons", false)) }
+    var showGreeting by remember { mutableStateOf(prefs.getBoolean("greeting", true)) }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Ink, surface = Glass)) {
+    val accents = listOf(Blue, Pink, Green, Color(0xFFFFC982))
+    val accent = accents[accentIndex.coerceIn(accents.indices)]
+    val filtered = remember(apps, query) {
+        apps.filter { it.name.contains(query, ignoreCase = true) }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Night, surface = Panel)) {
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xFF203657), Color(0xFF101A2D), Ink))
+                Brush.verticalGradient(
+                    listOf(Color(0xFF1A2940), Color(0xFF101827), Night)
+                )
             )
         ) {
             when (page) {
-                "Welcome" -> WelcomeScreen(accent) {
-                    onWelcomeComplete()
-                    page = "Home"
-                }
-                "Apps" -> AppDrawer(apps, search, { search = it }, filtered, accent, onLaunch, { page = "Home" })
-                "Settings" -> SettingsPage(accentChoice, { accentChoice = it }, { page = "Home" })
-                "Store" -> StorePage { page = "Home" }
-                else -> HomeScreen(apps, accent, onLaunch, { page = it })
+                "drawer" -> AppDrawer(
+                    apps = filtered,
+                    query = query,
+                    onQuery = { query = it },
+                    accent = accent,
+                    compactIcons = compactIcons,
+                    showLabels = showLabels,
+                    onBack = { page = "home" },
+                    onLaunch = onLaunch
+                )
+                "settings" -> SettingsScreen(
+                    accentIndex = accentIndex,
+                    accents = accents,
+                    showLabels = showLabels,
+                    compactIcons = compactIcons,
+                    showGreeting = showGreeting,
+                    onAccent = {
+                        accentIndex = it
+                        prefs.edit().putInt("accent", it).apply()
+                    },
+                    onLabels = {
+                        showLabels = it
+                        prefs.edit().putBoolean("labels", it).apply()
+                    },
+                    onCompact = {
+                        compactIcons = it
+                        prefs.edit().putBoolean("compact_icons", it).apply()
+                    },
+                    onGreeting = {
+                        showGreeting = it
+                        prefs.edit().putBoolean("greeting", it).apply()
+                    },
+                    onBack = { page = "home" },
+                    onSystemSettings = onOpenAndroidSettings
+                )
+                else -> HomeScreen(
+                    apps = apps,
+                    accent = accent,
+                    showLabels = showLabels,
+                    compactIcons = compactIcons,
+                    showGreeting = showGreeting,
+                    onOpenDrawer = { query = ""; page = "drawer" },
+                    onOpenSettings = { page = "settings" },
+                    onLaunch = onLaunch
+                )
             }
-        }
-    }
-}
-
-
-@Composable
-private fun WelcomeScreen(accent: Color, onContinue: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
-            .padding(horizontal = 28.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column {
-            Text("HiOS", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-            Spacer(Modifier.height(54.dp))
-            Box(
-                Modifier.size(104.dp).clip(RoundedCornerShape(34.dp))
-                    .background(Brush.linearGradient(listOf(accent, Lilac))),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("H", color = Ink, fontSize = 56.sp, fontWeight = FontWeight.Black)
-            }
-            Spacer(Modifier.height(34.dp))
-            Text("A fresh start.\nA space that's yours.", color = Color.White, fontSize = 37.sp,
-                lineHeight = 43.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Welcome to HiOS. Make your home screen feel like you, keep your favourite apps close, and enjoy a calmer way to move around your phone.",
-                color = Color(0xFFD0D9E8), fontSize = 15.sp, lineHeight = 24.sp
-            )
-            Spacer(Modifier.height(30.dp))
-            Surface(color = Color(0x553B5271), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    WelcomeFeature("⌂", "Your home", "A clean space for the apps you use most")
-                    WelcomeFeature("▦", "Everything in one place", "Find installed apps with the app drawer")
-                    WelcomeFeature("✦", "Make it yours", "Choose an accent colour in settings")
-                }
-            }
-        }
-        Column {
-            Button(
-                onClick = onContinue,
-                modifier = Modifier.fillMaxWidth().height(58.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink)
-            ) {
-                Text("Get started", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("You can change your launcher anytime in Android Settings.",
-                color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        }
-    }
-}
-
-@Composable
-private fun WelcomeFeature(symbol: String, title: String, subtitle: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x443D5978)),
-            contentAlignment = Alignment.Center) {
-            Text(symbol, color = Aqua, fontSize = 21.sp)
-        }
-        Column {
-            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = Muted, fontSize = 11.sp)
         }
     }
 }
@@ -162,208 +184,359 @@ private fun WelcomeFeature(symbol: String, title: String, subtitle: String) {
 private fun HomeScreen(
     apps: List<AppEntry>,
     accent: Color,
-    onLaunch: (String) -> Unit,
-    navigate: (String) -> Unit
+    showLabels: Boolean,
+    compactIcons: Boolean,
+    showGreeting: Boolean,
+    onOpenDrawer: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onLaunch: (String) -> Unit
 ) {
-    val time = remember { SimpleDateFormat("h:mm", Locale.getDefault()).format(Date()) }
-    val date = remember { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date()) }
-    val favorites = apps.filter { app ->
-        val n = app.name.lowercase()
-        n.contains("camera") || n.contains("phone") || n.contains("message") ||
-            n.contains("chrome") || n.contains("youtube") || n.contains("gallery")
-    }.take(4)
+    var clock by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            clock = Date()
+            delay(15_000)
+        }
+    }
+    val time = SimpleDateFormat("h:mm", Locale.getDefault()).format(clock)
+    val date = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(clock)
+    val favorites = remember(apps) {
+        val preferred = listOf("phone", "camera", "message", "chrome", "browser", "gallery", "photos", "youtube")
+        preferred.mapNotNull { key -> apps.firstOrNull { it.name.contains(key, true) } }
+            .distinctBy { it.packageName }.take(5)
+    }
+    val dockApps = remember(apps) {
+        val preferred = listOf("phone", "message", "chrome", "camera")
+        preferred.mapNotNull { key -> apps.firstOrNull { it.name.contains(key, true) } }
+            .distinctBy { it.packageName }.take(4)
+    }
 
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
             .padding(horizontal = 22.dp, vertical = 12.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text("HiOS", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                Text("A calmer kind of smart.", color = accent, fontSize = 10.sp, letterSpacing = 1.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("HiOS", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                Text("YOUR PHONE. YOUR SPACE.", color = accent, fontSize = 9.sp, letterSpacing = 1.6.sp)
             }
-            Surface(color = Color(0x553B5273), shape = CircleShape, modifier = Modifier.size(42.dp).clickable { navigate("Settings") }) {
-                Box(contentAlignment = Alignment.Center) { Text("⚙", color = Color.White, fontSize = 21.sp) }
+            Surface(
+                color = PanelSoft,
+                shape = CircleShape,
+                modifier = Modifier.size(44.dp).clickable { onOpenSettings() }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = White, modifier = Modifier.size(21.dp))
+                }
             }
         }
 
-        Spacer(Modifier.height(30.dp))
-        Text(time, color = Color.White, fontSize = 66.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp)
-        Text(date, color = Color(0xFFD0D9E8), fontSize = 14.sp)
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(28.dp))
+        Text(time, color = White, fontSize = 68.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp)
+        Text(date, color = Secondary, fontSize = 14.sp)
+        if (showGreeting) {
+            Spacer(Modifier.height(5.dp))
+            Text(greetingForTime(), color = accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
 
-        Surface(color = Color(0x553C5271), shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(horizontal = 18.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("⌕", color = accent, fontSize = 24.sp)
-                Spacer(Modifier.width(12.dp))
-                Text("Search apps and more", color = Color(0xFFB8C4D7), fontSize = 14.sp)
+        Spacer(Modifier.height(23.dp))
+        Surface(
+            color = Color(0xE6222E41),
+            shape = RoundedCornerShape(23.dp),
+            modifier = Modifier.fillMaxWidth().clickable { onOpenDrawer() }
+        ) {
+            Row(
+                Modifier.padding(horizontal = 17.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
+                Spacer(Modifier.width(11.dp))
+                Text("Search your apps", color = Secondary, fontSize = 14.sp)
                 Spacer(Modifier.weight(1f))
-                Text("MIC", color = Color(0xFFB8C4D7), fontSize = 9.sp, letterSpacing = 1.sp)
+                Text("⌕", color = Secondary, fontSize = 19.sp)
             }
         }
 
-        Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(color = Color(0xAA243A59), shape = RoundedCornerShape(26.dp), modifier = Modifier.weight(1.2f).height(142.dp)) {
-                Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    Text("WEATHER", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                    Column {
-                        Text("☀", color = Color(0xFFFFD58A), fontSize = 28.sp)
-                        Text("Your day, at a glance", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text("Weather provider coming soon", color = Muted, fontSize = 9.sp)
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Favourite apps", color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("SEE ALL", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                modifier = Modifier.clickable { onOpenDrawer() }.padding(5.dp))
+        }
+        Spacer(Modifier.height(15.dp))
+
+        if (favorites.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                favorites.take(5).forEach { app ->
+                    Column(
+                        Modifier.weight(1f).clickable { onLaunch(app.packageName) },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AppIcon(app, accent, if (compactIcons) 51 else 59)
+                        if (showLabels) {
+                            Spacer(Modifier.height(7.dp))
+                            Text(app.name, color = White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                        }
                     }
                 }
             }
-            Surface(color = Color(0xAA29314F), shape = RoundedCornerShape(26.dp), modifier = Modifier.weight(0.8f).height(142.dp).clickable { navigate("Store") }) {
-                Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    Text("DISCOVER", color = Lilac, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Column {
-                        Text("✦", color = Lilac, fontSize = 30.sp)
-                        Text("HiOS Store", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Explore apps", color = Muted, fontSize = 10.sp)
-                    }
+        } else {
+            Surface(color = PanelSoft, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("Your apps will appear here", color = White, fontWeight = FontWeight.SemiBold)
+                    Text("Open the app drawer to get started.", color = Secondary, fontSize = 12.sp)
                 }
             }
         }
 
-        Spacer(Modifier.height(25.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Favourites", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text("All apps  ↗", color = accent, fontSize = 12.sp, modifier = Modifier.clickable { navigate("Apps") })
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (favorites.isEmpty()) {
-                repeat(4) { index -> FavoriteIcon(listOf("Phone", "Messages", "Camera", "Browser")[index], accent, Modifier.weight(1f)) {} }
-            } else {
-                favorites.forEach { app -> FavoriteIcon(app.name, accent, Modifier.weight(1f)) { onLaunch(app.packageName) } }
+        Spacer(Modifier.height(23.dp))
+        Surface(
+            color = Color(0xAA24334A),
+            shape = RoundedCornerShape(25.dp),
+            modifier = Modifier.fillMaxWidth().clickable { onOpenDrawer() }
+        ) {
+            Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = 0.17f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Apps, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
+                }
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("All applications", color = White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(apps.size.toString() + " apps ready to open", color = Secondary, fontSize = 11.sp)
+                }
+                Text("→", color = accent, fontSize = 22.sp)
             }
         }
 
         Spacer(Modifier.weight(1f))
-        Surface(color = Color(0x773B4E6B), shape = RoundedCornerShape(30.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                DockShortcut("⌂", "Home", accent) {}
-                DockShortcut("▦", "Apps", accent) { navigate("Apps") }
-                DockShortcut("✦", "Store", accent) { navigate("Store") }
-                DockShortcut("⚙", "Settings", accent) { navigate("Settings") }
+        Surface(color = Color(0xE6253042), shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                dockApps.forEach { app ->
+                    Column(
+                        Modifier.weight(1f).clickable { onLaunch(app.packageName) },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AppIcon(app, accent, 43)
+                        if (showLabels) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(app.name, color = White, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                Column(
+                    Modifier.weight(1f).clickable { onOpenDrawer() },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Apps, contentDescription = "All apps", tint = accent)
+                    }
+                    if (showLabels) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("Apps", color = White, fontSize = 9.sp)
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text("HIOS  •  YOUR SPACE, YOUR RULES", color = Color(0xFF71819B), fontSize = 9.sp, letterSpacing = 1.5.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text("HiOS  •  BUILT FOR EVERYDAY", color = Color(0xFF74839A), fontSize = 8.sp, letterSpacing = 1.4.sp)
+        }
+    }
+}
+
+private fun greetingForTime(): String {
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    return when {
+        hour < 12 -> "Good morning"
+        hour < 18 -> "Good afternoon"
+        else -> "Good evening"
     }
 }
 
 @Composable
-private fun FavoriteIcon(name: String, accent: Color, modifier: Modifier = Modifier, action: () -> Unit) {
-    Column(modifier.clickable(onClick = action), horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(color = Color(0xAA263A57), shape = RoundedCornerShape(21.dp), modifier = Modifier.size(58.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(name.take(1).uppercase(), color = accent, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        Spacer(Modifier.height(7.dp))
-        Text(name, color = Color.White, fontSize = 10.sp, maxLines = 1, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun DockShortcut(symbol: String, label: String, accent: Color, action: () -> Unit) {
-    Column(Modifier.clickable(onClick = action).padding(horizontal = 12.dp, vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(symbol, color = accent, fontSize = 22.sp)
-        Text(label, color = Color.White, fontSize = 9.sp)
+private fun AppIcon(app: AppEntry, accent: Color, size: Int) {
+    Surface(
+        color = Color(0xFF29364A),
+        shape = RoundedCornerShape(if (size > 50) 18.dp else 14.dp),
+        modifier = Modifier.size(size.dp)
+    ) {
+        AndroidView(
+            factory = { context ->
+                ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setPadding((size * 0.14f).toInt(), (size * 0.14f).toInt(), (size * 0.14f).toInt(), (size * 0.14f).toInt())
+                    setImageDrawable(app.icon)
+                }
+            },
+            update = { it.setImageDrawable(app.icon) },
+            modifier = Modifier.fillMaxSize().padding(5.dp)
+        )
     }
 }
 
 @Composable
 private fun AppDrawer(
-    apps: List<AppEntry>, search: String, onSearch: (String) -> Unit,
-    filtered: List<AppEntry>, accent: Color, onLaunch: (String) -> Unit, onBack: () -> Unit
+    apps: List<AppEntry>,
+    query: String,
+    onQuery: (String) -> Unit,
+    accent: Color,
+    compactIcons: Boolean,
+    showLabels: Boolean,
+    onBack: () -> Unit,
+    onLaunch: (String) -> Unit
 ) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("‹", color = Color.White, fontSize = 34.sp, modifier = Modifier.clickable { onBack() })
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("All apps", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-                Text("${apps.size} apps installed", color = Muted, fontSize = 11.sp)
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = White)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("All apps", color = White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                Text(apps.size.toString() + " applications", color = Secondary, fontSize = 11.sp)
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Surface(color = Color(0x553B5271), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("⌕", color = accent, fontSize = 22.sp)
+        Spacer(Modifier.height(17.dp))
+        Surface(color = PanelSoft, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(horizontal = 15.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = accent)
                 Spacer(Modifier.width(10.dp))
-                BasicTextField(value = search, onValueChange = onSearch, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp), decorationBox = { inner ->
-                    if (search.isEmpty()) Text("Find an app", color = Muted, fontSize = 14.sp)
-                    inner()
-                }, modifier = Modifier.fillMaxWidth())
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        LazyVerticalGrid(columns = GridCells.Fixed(4), verticalArrangement = Arrangement.spacedBy(20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(filtered) { app ->
-                Column(Modifier.clickable { onLaunch(app.packageName) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(color = Color(0xFF253954), shape = RoundedCornerShape(19.dp), modifier = Modifier.size(57.dp)) {
-                        Box(contentAlignment = Alignment.Center) { Text(app.name.take(1).uppercase(), color = accent, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(app.name, color = Color.White, fontSize = 10.sp, maxLines = 1, textAlign = TextAlign.Center)
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text("Find an application", color = Secondary, fontSize = 14.sp)
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQuery,
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = White, fontSize = 14.sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    Text("CLEAR", color = accent, fontSize = 9.sp, modifier = Modifier.clickable { onQuery("") }.padding(start = 8.dp))
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SettingsPage(accentChoice: Int, onAccent: (Int) -> Unit, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(22.dp)) {
-        Text("‹  Settings", color = Color.White, fontSize = 27.sp, modifier = Modifier.clickable { onBack() })
-        Spacer(Modifier.height(26.dp))
-        Text("PERSONALIZATION", color = Aqua, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-        Spacer(Modifier.height(14.dp))
-        Surface(color = Glass, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp)) {
-                Text("Accent colour", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("Choose the highlight colour used across HiOS.", color = Muted, fontSize = 12.sp)
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    listOf(Aqua, Lilac).forEachIndexed { index, color ->
-                        Surface(color = color, shape = CircleShape, modifier = Modifier.size(42.dp).clickable { onAccent(index) }) {
-                            if (accentChoice == index) Box(contentAlignment = Alignment.Center) { Text("✓", color = Ink, fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.height(17.dp))
+        if (apps.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No apps found", color = Secondary, fontSize = 14.sp)
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(if (compactIcons) 5 else 4),
+                verticalArrangement = Arrangement.spacedBy(19.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 24.dp)
+            ) {
+                items(apps, key = { it.packageName }) { app ->
+                    Column(
+                        Modifier.fillMaxWidth().clickable { onLaunch(app.packageName) },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AppIcon(app, accent, if (compactIcons) 48 else 56)
+                        if (showLabels) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(app.name, color = White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                         }
                     }
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        SettingCard("Home screen", "Icon layout and favourites")
-        SettingCard("App drawer", "Search and app list")
-        SettingCard("About HiOS", "Launcher release • 10.0.9")
-        Spacer(Modifier.weight(1f))
-        Text("HiOS is an Android launcher. It does not replace protected system panels or the lock screen.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
     }
 }
 
 @Composable
-private fun SettingCard(title: String, subtitle: String) {
-    Surface(color = Glass, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = Muted, fontSize = 12.sp)
+private fun SettingsScreen(
+    accentIndex: Int,
+    accents: List<Color>,
+    showLabels: Boolean,
+    compactIcons: Boolean,
+    showGreeting: Boolean,
+    onAccent: (Int) -> Unit,
+    onLabels: (Boolean) -> Unit,
+    onCompact: (Boolean) -> Unit,
+    onGreeting: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onSystemSettings: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 21.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = White)
+            }
+            Text("Settings", color = White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(18.dp))
+        androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(13.dp)) {
+            item {
+                SettingsGroup(title = "PERSONALIZATION") {
+                    Text("Accent colour", color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Choose your HiOS highlight colour.", color = Secondary, fontSize = 11.sp)
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(15.dp)) {
+                        accents.forEachIndexed { index, color ->
+                            Box(
+                                Modifier.size(38.dp).clip(CircleShape).background(color)
+                                    .clickable { onAccent(index) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (accentIndex == index) Text("✓", color = Night, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                SettingsGroup(title = "HOME SCREEN") {
+                    SettingSwitch("Show app names", "Display labels below app icons", showLabels, onLabels)
+                    HorizontalDivider(color = Color(0x223F4D61))
+                    SettingSwitch("Compact icons", "Fit more apps in the app drawer", compactIcons, onCompact)
+                    HorizontalDivider(color = Color(0x223F4D61))
+                    SettingSwitch("Greeting", "Show a time-based greeting", showGreeting, onGreeting)
+                }
+            }
+            item {
+                SettingsGroup(title = "SYSTEM") {
+                    Row(Modifier.fillMaxWidth().clickable { onSystemSettings() }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Default home app", color = White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("Choose HiOS as your Android launcher", color = Secondary, fontSize = 11.sp)
+                        }
+                        Text("OPEN", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            item {
+                SettingsGroup(title = "ABOUT") {
+                    Text("HiOS Launcher", color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Version 2.0 • Designed for Android phones", color = Secondary, fontSize = 11.sp)
+                    Spacer(Modifier.height(5.dp))
+                    Text("HiOS is a launcher app. Android system panels and the lock screen remain controlled by the device software.", color = Secondary, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun StorePage(onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(22.dp)) {
-        Text("‹  HiOS Store", color = Color.White, fontSize = 27.sp, modifier = Modifier.clickable { onBack() })
-        Spacer(Modifier.height(28.dp))
-        Text("DISCOVER", color = Lilac, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-        Spacer(Modifier.height(8.dp))
-        Text("A place for your next favourite app.", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(12.dp))
-        Text("The catalogue is not connected yet. This preview does not download or install apps. Future listings will use trusted sources.", color = Muted, fontSize = 14.sp, lineHeight = 21.sp)
+private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(color = PanelSoft, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(17.dp), content = content)
+    }
+    Text(title, color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp,
+        modifier = Modifier.padding(start = 5.dp, top = 2.dp))
+}
+
+@Composable
+private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = Secondary, fontSize = 11.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onChecked)
     }
 }
