@@ -200,13 +200,7 @@ private fun HomeScreen(
     }
     val time = SimpleDateFormat("h:mm", Locale.getDefault()).format(clock)
     val date = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(clock)
-    val day = SimpleDateFormat("d", Locale.getDefault()).format(clock)
-    val month = SimpleDateFormat("MMM", Locale.getDefault()).format(clock).uppercase(Locale.getDefault())
-    val favorites = remember(apps) {
-        val preferred = listOf("phone", "camera", "message", "chrome", "browser", "gallery", "photos", "youtube")
-        preferred.mapNotNull { key -> apps.firstOrNull { it.name.contains(key, true) } }
-            .distinctBy { it.packageName }.take(5)
-    }
+    val homeApps = remember(apps) { apps.take(12) }
     val dockApps = remember(apps) {
         val preferred = listOf("phone", "message", "chrome", "camera")
         preferred.mapNotNull { key -> apps.firstOrNull { it.name.contains(key, true) } }
@@ -215,181 +209,111 @@ private fun HomeScreen(
 
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF15243B), Color(0xFF0B1220), Night)))
+            .background(Brush.verticalGradient(listOf(Color(0xFF172943), Color(0xFF0D1728), Night)))
             .statusBarsPadding().navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(42.dp).clip(RoundedCornerShape(15.dp))
-                    .background(Brush.linearGradient(listOf(accent, Color(0xFF365B91)))),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("H", color = Color(0xFF07111F), fontSize = 25.sp, fontWeight = FontWeight.Black)
-            }
-            Spacer(Modifier.width(11.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("HiOS", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                Text("A SPACE THAT FEELS YOURS", color = Secondary, fontSize = 8.sp, letterSpacing = 1.15.sp)
+                if (showGreeting) {
+                    Text(greetingForTime(), color = Color(0xFFB8C8DE), fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium)
+                }
+                Text(time, color = White, fontSize = 54.sp, fontWeight = FontWeight.Light,
+                    letterSpacing = (-2.5).sp)
+                Text(date, color = Secondary, fontSize = 12.sp)
             }
             Surface(
-                color = Color(0xFF202D42),
-                shape = CircleShape,
-                modifier = Modifier.size(42.dp).clickable { onOpenSettings() }
+                color = Color(0xFF24364F), shape = CircleShape,
+                modifier = Modifier.size(44.dp).clickable { onOpenSettings() }
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = White, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Settings, contentDescription = "Settings",
+                        tint = White, modifier = Modifier.size(20.dp))
                 }
             }
         }
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(24.dp))
         Surface(
-            color = Color(0xFF1B2A40),
-            shape = RoundedCornerShape(28.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box {
-                Box(
-                    Modifier.align(Alignment.TopEnd).size(150.dp)
-                        .offset(x = 40.dp, y = (-48).dp)
-                        .clip(CircleShape).background(accent.copy(alpha = 0.10f))
-                )
-                Column(Modifier.padding(start = 22.dp, end = 20.dp, top = 19.dp, bottom = 21.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (showGreeting) greetingForTime().uppercase(Locale.getDefault()) else "YOUR DAY AT A GLANCE",
-                            color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-                        Spacer(Modifier.weight(1f))
-                        Surface(color = Color(0xFF2B3B53), shape = RoundedCornerShape(20.dp)) {
-                            Text("LIVE", color = Color(0xFF9FE0C2), fontSize = 8.sp, fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                        }
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Text(time, color = White, fontSize = 66.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp)
-                    Text(date, color = Color(0xFFB5C1D2), fontSize = 13.sp)
-                    Spacer(Modifier.height(18.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(28.dp).height(2.dp).clip(CircleShape).background(accent))
-                        Spacer(Modifier.width(8.dp))
-                        Text("MAKE TODAY COUNT", color = Color(0xFF9BAAC0), fontSize = 8.sp,
-                            letterSpacing = 1.35.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(
-                color = Color(0xFF18263A), shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("DATE", color = Secondary, fontSize = 8.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
-                        Text(day, color = White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-                        Text(month, color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    }
-                    Icon(Icons.Default.Widgets, contentDescription = null, tint = accent.copy(alpha = 0.8f), modifier = Modifier.size(24.dp))
-                }
-            }
-            Surface(
-                color = Color(0xFF18263A), shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.weight(1f).clickable { onOpenDrawer() }
-            ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("YOUR LIBRARY", color = Secondary, fontSize = 8.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
-                        Text(apps.size.toString(), color = White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-                        Text("INSTALLED APPS", color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    }
-                    Icon(Icons.Default.Apps, contentDescription = null, tint = accent.copy(alpha = 0.8f), modifier = Modifier.size(24.dp))
-                }
-            }
-        }
-
-        Spacer(Modifier.height(19.dp))
-        Surface(
-            color = Color(0xFF202E43), shape = RoundedCornerShape(18.dp),
+            color = Color(0xD9233148), shape = RoundedCornerShape(22.dp),
             modifier = Modifier.fillMaxWidth().clickable { onOpenDrawer() }
         ) {
-            Row(Modifier.padding(horizontal = 15.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Search, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = accent,
+                    modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(11.dp))
-                Text("Search apps", color = Color(0xFFB3C0D1), fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Text("⌕", color = accent, fontSize = 20.sp)
+                Text("Search apps", color = Color(0xFFB5C2D4), fontSize = 13.sp,
+                    modifier = Modifier.weight(1f))
+                Text("⌕", color = Secondary, fontSize = 18.sp)
             }
         }
 
-        Spacer(Modifier.height(19.dp))
+        Spacer(Modifier.height(24.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Quick access", color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("The apps you reach for most", color = Secondary, fontSize = 10.sp)
-            }
-            Text("VIEW ALL  ›", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp, modifier = Modifier.clickable { onOpenDrawer() }.padding(5.dp))
+            Text("Applications", color = White, fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("ALL APPS  ›", color = accent, fontSize = 9.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp,
+                modifier = Modifier.clickable { onOpenDrawer() }.padding(5.dp))
         }
-        Spacer(Modifier.height(13.dp))
+        Spacer(Modifier.height(16.dp))
 
-        if (favorites.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                favorites.forEach { app ->
+        if (homeApps.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Your installed apps will appear here.", color = Secondary, fontSize = 13.sp)
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                items(homeApps, key = { it.packageName }) { app ->
                     Column(
-                        Modifier.weight(1f).clickable { onLaunch(app.packageName) },
+                        Modifier.fillMaxWidth().clickable { onLaunch(app.packageName) },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         AppIcon(app, accent, if (compactIcons) 48 else 54)
                         if (showLabels) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(app.name, color = White, fontSize = 9.sp, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                            Spacer(Modifier.height(7.dp))
+                            Text(app.name, color = Color(0xFFE7EDF6), fontSize = 10.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center)
                         }
                     }
                 }
             }
-        } else {
-            Surface(color = Color(0xFF1B2A40), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Text("Your installed apps will appear here.", color = Secondary, fontSize = 12.sp,
-                    modifier = Modifier.padding(18.dp))
-            }
         }
 
-        Spacer(Modifier.weight(1f))
         Surface(
-            color = Color(0xE61B293D), shape = RoundedCornerShape(25.dp),
+            color = Color(0xE6223046), shape = RoundedCornerShape(27.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically) {
                 dockApps.forEach { app ->
                     Column(Modifier.weight(1f).clickable { onLaunch(app.packageName) },
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        AppIcon(app, accent, 42)
-                        if (showLabels) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(app.name, color = Color(0xFFD9E1EC), fontSize = 8.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        AppIcon(app, accent, 43)
                     }
                 }
-                Column(Modifier.weight(1f).clickable { onOpenDrawer() }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                Column(Modifier.weight(1f).clickable { onOpenDrawer() },
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp))
                         .background(accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Apps, contentDescription = "All apps", tint = accent)
-                    }
-                    if (showLabels) {
-                        Spacer(Modifier.height(4.dp))
-                        Text("Explore", color = Color(0xFFD9E1EC), fontSize = 8.sp)
                     }
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(9.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text("HIOS 2.0   •   YOUR SPACE, REIMAGINED", color = Color(0xFF71839C),
-                fontSize = 7.sp, letterSpacing = 1.1.sp)
+            Text("•     •     •", color = Color(0xFF9AAAC0), fontSize = 10.sp)
         }
     }
 }
