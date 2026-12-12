@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CropSquare
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Minimize
@@ -331,7 +332,7 @@ private fun DesktopIcon(title: String, kind: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Taskbar(onStart: () -> Unit, onSearch: () -> Unit, onExplorer: () -> Unit, onEdge: () -> Unit, onStore: () -> Unit) {
+private fun androidx.compose.foundation.layout.BoxScope.Taskbar(onStart: () -> Unit, onSearch: () -> Unit, onExplorer: () -> Unit, onEdge: () -> Unit, onStore: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(54.dp).align(Alignment.BottomCenter).background(Color(0xEAF1F5FA))) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             TaskIcon(onStart, "Start") { WindowsLogo(22.dp) }
