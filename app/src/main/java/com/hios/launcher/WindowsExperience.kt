@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -223,7 +224,10 @@ private fun WindowsLockScreen(onUnlock: () -> Unit) {
                 detectVerticalDragGestures(
                     onVerticalDrag = { _, amount ->
                         drag += amount
-                        if (drag < -75f) onUnlock()
+                        if (drag < -75f) {
+                            onUnlock()
+                            drag = 0f
+                        }
                     },
                     onDragEnd = { drag = 0f }
                 )
@@ -249,44 +253,40 @@ private fun WindowsLockScreen(onUnlock: () -> Unit) {
 
 @Composable
 private fun WindowsLoginScreen(onSignIn: () -> Unit) {
-    var pin by remember { mutableStateOf("") }
     Box(Modifier.fillMaxSize()) {
         WindowsWallpaper(Modifier.fillMaxSize(), lock = true)
         Column(
-            Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
+            Modifier.align(Alignment.Center).padding(horizontal = 34.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(Icons.Default.AccountCircle, null, tint = Color.White, modifier = Modifier.size(104.dp))
+            Surface(
+                modifier = Modifier.size(104.dp),
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.14f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.AccountCircle, null, tint = Color.White, modifier = Modifier.size(88.dp))
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("Enzo", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(5.dp))
+            Text("Welcome back", color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp)
+            Spacer(Modifier.height(28.dp))
+            Button(
+                onClick = onSignIn,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(7.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1674C8))
+            ) {
+                Text("Continue", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
             Spacer(Modifier.height(12.dp))
-            Text("Enzo", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(22.dp))
-            OutlinedTextField(
-                value = pin,
-                onValueChange = { pin = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text("PIN or password") },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = Color.White,
-                    unfocusedBorderColor = Color.LightGray,
-                    focusedPlaceholderColor = Color.LightGray,
-                    unfocusedPlaceholderColor = Color.LightGray
-                )
+            Text(
+                "Personal desktop session",
+                color = Color.White.copy(alpha = 0.64f),
+                fontSize = 11.sp
             )
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) {
-                Text("Sign in")
-            }
-            TextButton(onClick = { pin = "" }) {
-                Text("I forgot my PIN", color = Color.White)
-            }
-            TextButton(onClick = onSignIn) {
-                Text("Skip login", color = Color.White.copy(alpha = 0.85f))
-            }
         }
     }
 }
@@ -310,6 +310,29 @@ private fun WindowsDesktop(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         WindowsWallpaper(Modifier.fillMaxSize())
+
+        Column(
+            Modifier.align(Alignment.TopStart).padding(start = 13.dp, top = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            DesktopShortcut(
+                title = "This PC",
+                icon = Icons.Default.Folder,
+                onClick = { openWindow("File Explorer") }
+            )
+            DesktopShortcut(
+                title = "Settings",
+                icon = Icons.Default.Settings,
+                onClick = onOpenAndroidSettings
+            )
+            DesktopShortcut(
+                title = "Apps",
+                icon = Icons.Default.Apps,
+                onClick = { startOpen = true; searchOpen = false }
+            )
+        }
+
         windows.forEach { win ->
             if (!win.minimized) {
                 key(win.id) {
@@ -383,6 +406,34 @@ private fun WindowsDesktop(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DesktopShortcut(
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier.width(66.dp).clip(RoundedCornerShape(9.dp))
+            .clickable(onClick = onClick).padding(vertical = 5.dp, horizontal = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = if (title == "This PC") Color(0xFFFFD36A) else Color.White,
+            modifier = Modifier.size(31.dp)
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            title,
+            color = Color.White,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
