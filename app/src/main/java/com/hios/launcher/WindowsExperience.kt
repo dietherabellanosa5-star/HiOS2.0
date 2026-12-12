@@ -615,22 +615,23 @@ private fun WindowsAppWindow(
                 Row(
                     Modifier.fillMaxWidth().height(42.dp).background(Color(0xFFE4EAF2))
                         .pointerInput(window.id) {
+                            var dragX = window.x
+                            var dragY = window.y
                             detectDragGestures(
                                 onDragEnd = {
                                     val next = when {
-                                        window.x < 18f -> window.copy(x = 0f, y = 0f, width = screenWidth.value / 2f, height = screenHeight.value - 56f)
-                                        window.x + window.width > screenWidth.value - 18f -> window.copy(x = screenWidth.value / 2f, y = 0f, width = screenWidth.value / 2f, height = screenHeight.value - 56f)
-                                        else -> window
+                                        dragX < 18f -> window.copy(x = 0f, y = 0f, width = screenWidth.value / 2f, height = screenHeight.value - 56f)
+                                        dragX + window.width > screenWidth.value - 18f -> window.copy(x = screenWidth.value / 2f, y = 0f, width = screenWidth.value / 2f, height = screenHeight.value - 56f)
+                                        else -> window.copy(x = dragX, y = dragY)
                                     }
                                     onChange(next)
                                 }
                             ) { change, drag ->
                                 change.consume()
                                 with(density) {
-                                    onChange(window.copy(
-                                        x = (window.x + drag.x.toDp().value).coerceIn(0f, screenWidth.value - 80f),
-                                        y = (window.y + drag.y.toDp().value).coerceIn(0f, screenHeight.value - 100f)
-                                    ))
+                                    dragX = (dragX + drag.x.toDp().value).coerceIn(0f, screenWidth.value - 80f)
+                                    dragY = (dragY + drag.y.toDp().value).coerceIn(0f, screenHeight.value - 100f)
+                                    onChange(window.copy(x = dragX, y = dragY))
                                 }
                             }
                         },
@@ -675,13 +676,14 @@ private fun WindowsAppWindow(
             Box(
                 Modifier.align(Alignment.BottomEnd).size(24.dp)
                     .pointerInput(window.id) {
+                        var resizeWidth = window.width
+                        var resizeHeight = window.height
                         detectDragGestures { change, drag ->
                             change.consume()
                             with(density) {
-                                onChange(window.copy(
-                                    width = (window.width + drag.x.toDp().value).coerceIn(230f, screenWidth.value),
-                                    height = (window.height + drag.y.toDp().value).coerceIn(180f, screenHeight.value - 56f)
-                                ))
+                                resizeWidth = (resizeWidth + drag.x.toDp().value).coerceIn(230f, screenWidth.value)
+                                resizeHeight = (resizeHeight + drag.y.toDp().value).coerceIn(180f, screenHeight.value - 56f)
+                                onChange(window.copy(width = resizeWidth, height = resizeHeight))
                             }
                         }
                     },
