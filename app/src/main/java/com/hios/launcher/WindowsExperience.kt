@@ -387,7 +387,7 @@ private fun WindowsDesktop(
 }
 
 @Composable
-private fun WindowsTaskbar(
+private fun androidx.compose.foundation.layout.BoxScope.WindowsTaskbar(
     onStart: () -> Unit,
     onSearch: () -> Unit,
     onExplorer: () -> Unit,
