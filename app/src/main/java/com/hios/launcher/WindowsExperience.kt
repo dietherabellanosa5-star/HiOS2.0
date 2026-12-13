@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -282,6 +283,9 @@ private fun Desktop(apps: List<AppEntry>, prefs: android.content.SharedPreferenc
     var settingsSection by remember { mutableStateOf("System") }
     var desktopTheme by remember { mutableStateOf(prefs.getString("desktop_theme", "Light") ?: "Light") }
     var wallpaperChoice by remember { mutableStateOf(prefs.getString("desktop_wallpaper", "Bloom") ?: "Bloom") }
+    var launcherScaleDp by remember { mutableIntStateOf(prefs.getInt("launcher_smallest_width_dp", 411).coerceIn(320, 600)) }
+    val baseDensity = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * (411f / launcherScaleDp), baseDensity.fontScale)) {
     fun openWindow(title: String) {
         windows.removeAll { it.title == title && title == "Settings" }
         windows.add(DesktopWindow(id = ++id, title = title))
@@ -312,7 +316,9 @@ private fun Desktop(apps: List<AppEntry>, prefs: android.content.SharedPreferenc
                     desktopTheme = desktopTheme,
                     onDesktopTheme = { desktopTheme = it; prefs.edit().putString("desktop_theme", it).apply() },
                     wallpaperChoice = wallpaperChoice,
-                    onWallpaperChoice = { wallpaperChoice = it; prefs.edit().putString("desktop_wallpaper", it).apply() }
+                    onWallpaperChoice = { wallpaperChoice = it; prefs.edit().putString("desktop_wallpaper", it).apply() },
+                    launcherScaleDp = launcherScaleDp,
+                    onLauncherScaleDp = { value -> launcherScaleDp = value.coerceIn(320, 600); prefs.edit().putInt("launcher_smallest_width_dp", launcherScaleDp).apply() }
                 )
             }
         }
@@ -356,6 +362,7 @@ private fun Desktop(apps: List<AppEntry>, prefs: android.content.SharedPreferenc
         if (minimized.isNotEmpty()) Row(Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 62.dp)) {
             minimized.forEach { win -> TextButton(onClick = { val i = windows.indexOfFirst { it.id == win.id }; if (i >= 0) windows[i] = windows[i].copy(minimized = false) }) { Text(win.title, color = Color.White, fontSize = 10.sp) } }
         }
+    }
     }
 }
 
@@ -566,7 +573,7 @@ private fun AppIcon(app: AppEntry, size: Int) {
 }
 
 @Composable
-private fun AppWindow(window: DesktopWindow, screenWidth: androidx.compose.ui.unit.Dp, screenHeight: androidx.compose.ui.unit.Dp, onChange: (DesktopWindow) -> Unit, onClose: () -> Unit, onMinimize: () -> Unit, onMaximize: () -> Unit, onFocus: () -> Unit, settingsSection: String, onSettingsSection: (String) -> Unit, desktopTheme: String, onDesktopTheme: (String) -> Unit, wallpaperChoice: String, onWallpaperChoice: (String) -> Unit) {
+private fun AppWindow(window: DesktopWindow, screenWidth: androidx.compose.ui.unit.Dp, screenHeight: androidx.compose.ui.unit.Dp, onChange: (DesktopWindow) -> Unit, onClose: () -> Unit, onMinimize: () -> Unit, onMaximize: () -> Unit, onFocus: () -> Unit, settingsSection: String, onSettingsSection: (String) -> Unit, desktopTheme: String, onDesktopTheme: (String) -> Unit, wallpaperChoice: String, onWallpaperChoice: (String) -> Unit, launcherScaleDp: Int, onLauncherScaleDp: (Int) -> Unit) {
     val density = LocalDensity.current
     val width = if (window.maximized) screenWidth else window.width.dp.coerceAtMost(screenWidth)
     val height = if (window.maximized) screenHeight - 54.dp else window.height.dp.coerceAtMost(screenHeight - 54.dp)
@@ -587,7 +594,7 @@ private fun AppWindow(window: DesktopWindow, screenWidth: androidx.compose.ui.un
             }
             Column(Modifier.fillMaxSize().padding(18.dp)) {
                 when (window.title) {
-                    "Settings" -> WindowsSettingsApp(settingsSection, onSettingsSection, desktopTheme, onDesktopTheme, wallpaperChoice, onWallpaperChoice)
+                    "Settings" -> WindowsSettingsApp(settingsSection, onSettingsSection, desktopTheme, onDesktopTheme, wallpaperChoice, onWallpaperChoice, launcherScaleDp, onLauncherScaleDp)
                     "File Explorer" -> {
                         Text("Home", color = WinText, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(15.dp))
@@ -634,7 +641,9 @@ private fun WindowsSettingsApp(
     theme: String,
     onTheme: (String) -> Unit,
     wallpaper: String,
-    onWallpaper: (String) -> Unit
+    onWallpaper: (String) -> Unit,
+    launcherScaleDp: Int,
+    onLauncherScaleDp: (Int) -> Unit
 ) {
     val dark = theme == "Dark"
     val fg = if (dark) Color(0xFFF2F4F8) else Color(0xFF202B3C)
@@ -649,7 +658,7 @@ private fun WindowsSettingsApp(
             Spacer(Modifier.height(7.dp))
             androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(settingsSections) { item ->
-                    val selected = item == section
+                    val selected = item == section || (item == "System" && section in listOf("Display", "Scale"))
                     Text(
                         item,
                         color = fg,
@@ -682,7 +691,51 @@ private fun WindowsSettingsApp(
                     else -> "Keep your desktop experience up to date"
                 }, color = muted, fontSize = 9.sp)
             }
-            if (section == "Personalization") {
+            if (section == "System") {
+                item {
+                    Text("Display", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Surface(color = panel, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().clickable { onSection("Display") }) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Display", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                Text("Scale, layout and launcher sizing", color = muted, fontSize = 9.sp)
+                            }
+                            Text("›", color = muted, fontSize = 20.sp)
+                        }
+                    }
+                }
+            } else if (section == "Display") {
+                item {
+                    Text("Scale & layout", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Surface(color = panel, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().clickable { onSection("Scale") }) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Scale", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                Text("Change the size of text, interface and other launcher items", color = muted, fontSize = 9.sp)
+                            }
+                            Text("${launcherScaleDp} dp  ›", color = fg, fontSize = 10.sp)
+                        }
+                    }
+                    Text("This changes the launcher interface only. Android's system display size remains unchanged.", color = muted, fontSize = 9.sp, lineHeight = 13.sp)
+                }
+            } else if (section == "Scale") {
+                item {
+                    Text("Smallest width", color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Adjust the launcher's virtual smallest-width value. Lower values make items larger; higher values make the desktop more compact.", color = muted, fontSize = 10.sp, lineHeight = 14.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${launcherScaleDp} dp", color = fg, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text("320–600 dp", color = muted, fontSize = 9.sp)
+                    }
+                    Slider(value = launcherScaleDp.toFloat(), onValueChange = { onLauncherScaleDp(it.roundToInt()) }, valueRange = 320f..600f)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Larger UI", color = muted, fontSize = 9.sp)
+                        Text("Smaller UI", color = muted, fontSize = 9.sp)
+                    }
+                    Text("The desktop, taskbar, Start menu and launcher windows resize immediately. Your choice is saved on this device.", color = muted, fontSize = 9.sp, lineHeight = 13.sp)
+                    TextButton(onClick = { onLauncherScaleDp(411) }) { Text("Reset to default (411 dp)") }
+                }
+            } else if (section == "Personalization") {
                 item {
                     Text("Choose a theme", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
