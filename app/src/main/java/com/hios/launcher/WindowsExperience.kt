@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -276,6 +277,8 @@ private fun Desktop(apps: List<AppEntry>, prefs: android.content.SharedPreferenc
     var id by remember { mutableIntStateOf(0) }
     var startOpen by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
+    var quickSettingsOpen by remember { mutableStateOf(false) }
+    var desktopContext by remember { mutableStateOf<Offset?>(null) }
     var settingsSection by remember { mutableStateOf("System") }
     var desktopTheme by remember { mutableStateOf(prefs.getString("desktop_theme", "Light") ?: "Light") }
     var wallpaperChoice by remember { mutableStateOf(prefs.getString("desktop_wallpaper", "Bloom") ?: "Bloom") }
@@ -285,7 +288,9 @@ private fun Desktop(apps: List<AppEntry>, prefs: android.content.SharedPreferenc
         startOpen = false
         searchOpen = false
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) {
+        detectTapGestures(onLongPress = { desktopContext = it }, onTap = { if (desktopContext != null) desktopContext = null })
+    }) {
         if (wallpaperChoice == "Bloom") BloomWallpaper(Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize().background(when (wallpaperChoice) { "Blue" -> Brush.linearGradient(listOf(Color(0xFF071C3D), Color(0xFF1768A8))); "Purple" -> Brush.linearGradient(listOf(Color(0xFF21133D), Color(0xFF7651A8))); else -> Brush.linearGradient(listOf(Color(0xFF17202D), Color(0xFF34465C))) }))
         Column(Modifier.align(Alignment.TopStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -329,8 +334,24 @@ private fun Desktop(apps: List<AppEntry>, prefs: android.content.SharedPreferenc
                 if (browser != null) onLaunch(browser.packageName) else openWindow("Microsoft Edge")
             },
             onStore = { openWindow("Microsoft Store") },
-            dark = desktopTheme == "Dark"
+            dark = desktopTheme == "Dark",
+            onQuickSettings = { quickSettingsOpen = !quickSettingsOpen; startOpen = false; searchOpen = false }
         )
+        if (quickSettingsOpen) QuickSettingsFlyout(
+            dark = desktopTheme == "Dark",
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 62.dp),
+            onClose = { quickSettingsOpen = false },
+            onSettings = { quickSettingsOpen = false; openWindow("Settings") }
+        )
+        desktopContext?.let { point ->
+            DesktopContextMenu(
+                dark = desktopTheme == "Dark",
+                modifier = Modifier.offset { IntOffset(point.x.roundToInt().coerceAtLeast(4), point.y.roundToInt().coerceAtLeast(4)) },
+                onDismiss = { desktopContext = null },
+                onExplorer = { desktopContext = null; openWindow("File Explorer") },
+                onPersonalize = { desktopContext = null; settingsSection = "Personalization"; openWindow("Settings") }
+            )
+        }
         val minimized = windows.filter { it.minimized }
         if (minimized.isNotEmpty()) Row(Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 62.dp)) {
             minimized.forEach { win -> TextButton(onClick = { val i = windows.indexOfFirst { it.id == win.id }; if (i >= 0) windows[i] = windows[i].copy(minimized = false) }) { Text(win.title, color = Color.White, fontSize = 10.sp) } }
@@ -348,7 +369,7 @@ private fun DesktopIcon(title: String, kind: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.Taskbar(onStart: () -> Unit, onSearch: () -> Unit, onExplorer: () -> Unit, onEdge: () -> Unit, onStore: () -> Unit, dark: Boolean = false) {
+private fun androidx.compose.foundation.layout.BoxScope.Taskbar(onStart: () -> Unit, onSearch: () -> Unit, onExplorer: () -> Unit, onEdge: () -> Unit, onStore: () -> Unit, dark: Boolean = false, onQuickSettings: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(54.dp).align(Alignment.BottomCenter).background(if (dark) Color(0xE6262C35) else Color(0xEAF1F5FA))) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             TaskIcon(onStart, "Start") { WindowsLogo(22.dp) }
@@ -357,7 +378,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Taskbar(onStart: () -> U
             TaskIcon(onEdge, "Microsoft Edge") { Icon(Icons.Default.Public, null, tint = Color(0xFF1AA6C7), modifier = Modifier.size(22.dp)) }
             TaskIcon(onStore, "Microsoft Store") { Icon(Icons.Default.ShoppingBag, null, tint = Color(0xFF2477C8), modifier = Modifier.size(21.dp)) }
         }
-        Row(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(5.dp)).clickable(onClick = onQuickSettings).padding(horizontal = 7.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Default.Wifi, "Network", tint = if (dark) Color.White else WinText, modifier = Modifier.size(15.dp))
             Icon(Icons.Default.BatteryFull, "Battery", tint = if (dark) Color.White else WinText, modifier = Modifier.size(16.dp))
             LiveClock(big = false, color = if (dark) Color.White else WinText)
@@ -400,7 +421,7 @@ private fun StartMenu(apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onExpl
             }
             Spacer(Modifier.height(19.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (query.isEmpty()) "Pinned" else "Search results", color = WinText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(if (query.isEmpty()) "Pinned" else "Search results", color = textColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text("All apps  ›", color = WinBlue, fontSize = 11.sp)
             }
             Spacer(Modifier.height(10.dp))
@@ -416,7 +437,7 @@ private fun StartMenu(apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onExpl
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Recommended", color = WinText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Recommended", color = textColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(7.dp))
             Row(Modifier.fillMaxWidth().clickable(onClick = onExplorer).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -432,7 +453,7 @@ private fun StartMenu(apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onExpl
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("Settings", color = WinText, fontSize = 11.sp)
-                    Text("System settings", color = WinMuted, fontSize = 9.sp)
+                    Text("System settings", color = mutedColor, fontSize = 9.sp)
                 }
             }
             Spacer(Modifier.weight(1f, fill = false))
@@ -459,6 +480,83 @@ private fun SearchFlyout(apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, mod
     }
 }
 
+
+@Composable
+private fun DesktopContextMenu(
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+    onDismiss: () -> Unit,
+    onExplorer: () -> Unit,
+    onPersonalize: () -> Unit
+) {
+    val fg = if (dark) Color(0xFFF4F6F9) else WinText
+    Surface(
+        modifier = modifier.width(190.dp).shadow(18.dp, RoundedCornerShape(7.dp)),
+        shape = RoundedCornerShape(7.dp),
+        color = if (dark) Color(0xF22B313B) else Color(0xF7F8FAFC),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .55f))
+    ) {
+        Column(Modifier.padding(5.dp)) {
+            listOf("View", "Sort by", "Refresh").forEach { label ->
+                Text(label, color = fg, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).clickable { onDismiss() }.padding(horizontal = 10.dp, vertical = 8.dp))
+            }
+            HorizontalDivider(color = WinMuted.copy(alpha = .25f))
+            Text("Open File Explorer", color = fg, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).clickable(onClick = onExplorer).padding(horizontal = 10.dp, vertical = 8.dp))
+            Text("Personalize", color = fg, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).clickable(onClick = onPersonalize).padding(horizontal = 10.dp, vertical = 8.dp))
+            Text("Display settings", color = fg, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).clickable(onClick = onPersonalize).padding(horizontal = 10.dp, vertical = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun QuickSettingsFlyout(
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+    onClose: () -> Unit,
+    onSettings: () -> Unit
+) {
+    val fg = if (dark) Color(0xFFF3F5F8) else WinText
+    val panel = if (dark) Color(0xF22B313B) else Color(0xF7F4F7FB)
+    var wifi by remember { mutableStateOf(true) }
+    var bluetooth by remember { mutableStateOf(false) }
+    var batterySaver by remember { mutableStateOf(false) }
+    Surface(modifier.width(300.dp).shadow(22.dp, RoundedCornerShape(12.dp)), shape = RoundedCornerShape(12.dp), color = panel) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickTile("Wi-Fi", wifi, { wifi = !wifi }, fg)
+                QuickTile("Bluetooth", bluetooth, { bluetooth = !bluetooth }, fg)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickTile("Battery saver", batterySaver, { batterySaver = !batterySaver }, fg)
+                QuickTile("Airplane mode", false, {}, fg)
+            }
+            Text("Brightness", color = fg, fontSize = 11.sp)
+            var brightness by remember { mutableFloatStateOf(.72f) }
+            Slider(value = brightness, onValueChange = { brightness = it })
+            Text("Volume", color = fg, fontSize = 11.sp)
+            var volume by remember { mutableFloatStateOf(.65f) }
+            Slider(value = volume, onValueChange = { volume = it })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Accessibility  •  Settings", color = fg, fontSize = 10.sp, modifier = Modifier.weight(1f).clickable(onClick = onSettings))
+                TextButton(onClick = onClose) { Text("Done") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickTile(label: String, enabled: Boolean, onClick: () -> Unit, fg: Color) {
+    Surface(
+        modifier = Modifier.weight(1f).height(62.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = if (enabled) Color(0xFF0067C0) else Color(0xFF8995A5).copy(alpha = .22f)
+    ) {
+        Box(Modifier.padding(9.dp), contentAlignment = Alignment.CenterStart) {
+            Text(label, color = if (enabled) Color.White else fg, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
 @Composable
 private fun AppIcon(app: AppEntry, size: Int) {
     Surface(Modifier.size(size.dp), shape = RoundedCornerShape(7.dp), color = Color(0xFFE8EDF4)) {
@@ -476,15 +574,15 @@ private fun AppWindow(window: DesktopWindow, screenWidth: androidx.compose.ui.un
     Surface(Modifier.offset { IntOffset(with(density) { x.dp.roundToPx() }, with(density) { y.dp.roundToPx() }) }.width(width).height(height).shadow(24.dp, RoundedCornerShape(8.dp)).pointerInput(window.id) { androidx.compose.foundation.gestures.detectTapGestures(onTap = { onFocus() }) }, shape = RoundedCornerShape(8.dp), color = if (desktopTheme == "Dark") Color(0xFF20252D) else Color(0xFFF8FAFD)) {
         Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().height(42.dp).background(Color(0xFFF0F3F8)).pointerInput(window.id) {
+            Row(Modifier.fillMaxWidth().height(42.dp).background(if (desktopTheme == "Dark") Color(0xFF303743) else Color(0xFFF0F3F8)).pointerInput(window.id) {
                 var px = window.x; var py = window.y
                 detectDragGestures { change, drag -> change.consume(); with(density) { px += drag.x.toDp().value; py += drag.y.toDp().value }; onChange(window.copy(x = px.coerceIn(0f, screenWidth.value - 100f), y = py.coerceIn(0f, screenHeight.value - 100f))) }
             }, verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(14.dp))
-                Text(window.title, color = WinText, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                IconButton(onClick = onMinimize, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.Minimize, "Minimize", tint = WinText, modifier = Modifier.size(16.dp)) }
-                IconButton(onClick = onMaximize, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.CropSquare, "Maximize", tint = WinText, modifier = Modifier.size(15.dp)) }
-                IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.Close, "Close", tint = WinText, modifier = Modifier.size(16.dp)) }
+                Text(window.title, color = if (desktopTheme == "Dark") Color.White else WinText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = onMinimize, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.Minimize, "Minimize", tint = if (desktopTheme == "Dark") Color.White else WinText, modifier = Modifier.size(16.dp)) }
+                IconButton(onClick = onMaximize, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.CropSquare, "Maximize", tint = if (desktopTheme == "Dark") Color.White else WinText, modifier = Modifier.size(15.dp)) }
+                IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.Close, "Close", tint = if (desktopTheme == "Dark") Color.White else WinText, modifier = Modifier.size(16.dp)) }
             }
             Column(Modifier.fillMaxSize().padding(18.dp)) {
                 when (window.title) {
