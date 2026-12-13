@@ -318,7 +318,7 @@ private fun Desktop(apps: List<AppEntry>, prefs: android.content.SharedPreferenc
                     wallpaperChoice = wallpaperChoice,
                     onWallpaperChoice = { wallpaperChoice = it; prefs.edit().putString("desktop_wallpaper", it).apply() },
                     launcherScalePercent = launcherScalePercent,
-                    onLauncherScalePercent = { value -> launcherScalePercent = value.coerceIn(320, 600); prefs.edit().putInt("launcher_ui_scale_percent", launcherScalePercent).apply() }
+                    onLauncherScalePercent = { value -> launcherScalePercent = value.coerceIn(45, 120); prefs.edit().putInt("launcher_ui_scale_percent", launcherScalePercent).apply() }
                 )
             }
         }
@@ -713,7 +713,7 @@ private fun WindowsSettingsApp(
                                 Text("Scale", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                 Text("Change the size of text, interface and other launcher items", color = muted, fontSize = 9.sp)
                             }
-                            Text("${launcherScalePercent} dp  ›", color = fg, fontSize = 10.sp)
+                            Text("${launcherScalePercent}%  ›", color = fg, fontSize = 10.sp)
                         }
                     }
                     Text("This changes the launcher interface only. Android's system display size remains unchanged.", color = muted, fontSize = 9.sp, lineHeight = 13.sp)
