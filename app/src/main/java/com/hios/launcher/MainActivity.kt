@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("hios_preferences", MODE_PRIVATE)
         val apps = loadApps()
         setContent {
-            HiOSRoot(
+            WindowsExperience(
                 apps = apps,
                 prefs = prefs,
                 onLaunch = { packageName ->
