@@ -114,6 +114,7 @@ fun WindowsExperience(
                     AppState.Login -> LoginScreen(onSignIn = { state = AppState.Desktop })
                     AppState.Desktop -> Desktop(
                         apps = apps,
+                        prefs = prefs,
                         onLaunch = onLaunch,
                         onSettings = onOpenAndroidSettings
                     )
@@ -208,7 +209,8 @@ private fun LockScreen(onUnlock: () -> Unit) {
             onDragEnd = { dragDistance = 0f }
         )
     }.clickable { onUnlock() }) {
-        BloomWallpaper(Modifier.fillMaxSize())
+        if (wallpaperChoice == "Bloom") BloomWallpaper(Modifier.fillMaxSize())
+        else Box(Modifier.fillMaxSize().background(when (wallpaperChoice) { "Blue" -> Brush.linearGradient(listOf(Color(0xFF071C3D), Color(0xFF1768A8))); "Purple" -> Brush.linearGradient(listOf(Color(0xFF21133D), Color(0xFF7651A8))); else -> Brush.linearGradient(listOf(Color(0xFF17202D), Color(0xFF34465C))) }))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.08f), Color.Transparent, Color.Black.copy(.35f)))))
         Column(Modifier.align(Alignment.TopCenter).padding(top = 90.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             LiveClock(big = true)
@@ -269,12 +271,16 @@ private fun LoginScreen(onSignIn: () -> Unit) {
 }
 
 @Composable
-private fun Desktop(apps: List<AppEntry>, onLaunch: (String) -> Unit, onSettings: () -> Unit) {
+private fun Desktop(apps: List<AppEntry>, prefs: android.content.SharedPreferences, onLaunch: (String) -> Unit, onSettings: () -> Unit) {
     val windows = remember { mutableStateListOf<DesktopWindow>() }
     var id by remember { mutableIntStateOf(0) }
     var startOpen by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
+    var settingsSection by remember { mutableStateOf("System") }
+    var desktopTheme by remember { mutableStateOf(prefs.getString("desktop_theme", "Light") ?: "Light") }
+    var wallpaperChoice by remember { mutableStateOf(prefs.getString("desktop_wallpaper", "Bloom") ?: "Bloom") }
     fun openWindow(title: String) {
+        windows.removeAll { it.title == title && title == "Settings" }
         windows.add(DesktopWindow(id = ++id, title = title))
         startOpen = false
         searchOpen = false
@@ -284,7 +290,7 @@ private fun Desktop(apps: List<AppEntry>, onLaunch: (String) -> Unit, onSettings
         Column(Modifier.align(Alignment.TopStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             DesktopIcon("This PC", "pc") { openWindow("File Explorer") }
             DesktopIcon("Recycle Bin", "bin") { openWindow("Recycle Bin") }
-            DesktopIcon("Settings", "settings", onSettings)
+            DesktopIcon("Settings", "settings") { openWindow("Settings") }
         }
         windows.forEach { win ->
             if (!win.minimized) key(win.id) {
@@ -293,7 +299,14 @@ private fun Desktop(apps: List<AppEntry>, onLaunch: (String) -> Unit, onSettings
                     onChange = { updated -> val i = windows.indexOfFirst { it.id == win.id }; if (i >= 0) windows[i] = updated },
                     onClose = { windows.removeAll { it.id == win.id } },
                     onMinimize = { val i = windows.indexOfFirst { it.id == win.id }; if (i >= 0) windows[i] = windows[i].copy(minimized = true) },
-                    onMaximize = { val i = windows.indexOfFirst { it.id == win.id }; if (i >= 0) windows[i] = windows[i].copy(maximized = !win.maximized) }
+                    onMaximize = { val i = windows.indexOfFirst { it.id == win.id }; if (i >= 0) windows[i] = windows[i].copy(maximized = !win.maximized) },
+                    onFocus = { val i = windows.indexOfFirst { it.id == win.id }; if (i >= 0 && i != windows.lastIndex) { val focused = windows.removeAt(i); windows.add(focused) } },
+                    settingsSection = settingsSection,
+                    onSettingsSection = { settingsSection = it },
+                    desktopTheme = desktopTheme,
+                    onDesktopTheme = { desktopTheme = it; prefs.edit().putString("desktop_theme", it).apply() },
+                    wallpaperChoice = wallpaperChoice,
+                    onWallpaperChoice = { wallpaperChoice = it; prefs.edit().putString("desktop_wallpaper", it).apply() }
                 )
             }
         }
@@ -302,7 +315,7 @@ private fun Desktop(apps: List<AppEntry>, onLaunch: (String) -> Unit, onSettings
             apps = apps,
             onLaunch = { onLaunch(it.packageName); startOpen = false },
             onExplorer = { openWindow("File Explorer") },
-            onSettings = { onSettings(); startOpen = false },
+            onSettings = { openWindow("Settings") },
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)
         )
         Taskbar(
@@ -449,13 +462,13 @@ private fun AppIcon(app: AppEntry, size: Int) {
 }
 
 @Composable
-private fun AppWindow(window: DesktopWindow, screenWidth: androidx.compose.ui.unit.Dp, screenHeight: androidx.compose.ui.unit.Dp, onChange: (DesktopWindow) -> Unit, onClose: () -> Unit, onMinimize: () -> Unit, onMaximize: () -> Unit) {
+private fun AppWindow(window: DesktopWindow, screenWidth: androidx.compose.ui.unit.Dp, screenHeight: androidx.compose.ui.unit.Dp, onChange: (DesktopWindow) -> Unit, onClose: () -> Unit, onMinimize: () -> Unit, onMaximize: () -> Unit, onFocus: () -> Unit, settingsSection: String, onSettingsSection: (String) -> Unit, desktopTheme: String, onDesktopTheme: (String) -> Unit, wallpaperChoice: String, onWallpaperChoice: (String) -> Unit) {
     val density = LocalDensity.current
     val width = if (window.maximized) screenWidth else window.width.dp.coerceAtMost(screenWidth)
     val height = if (window.maximized) screenHeight - 54.dp else window.height.dp.coerceAtMost(screenHeight - 54.dp)
     val x = if (window.maximized) 0f else window.x
     val y = if (window.maximized) 0f else window.y
-    Surface(Modifier.offset { IntOffset(with(density) { x.dp.roundToPx() }, with(density) { y.dp.roundToPx() }) }.width(width).height(height).shadow(20.dp, RoundedCornerShape(8.dp)), shape = RoundedCornerShape(8.dp), color = Color(0xFFF8FAFD)) {
+    Surface(Modifier.offset { IntOffset(with(density) { x.dp.roundToPx() }, with(density) { y.dp.roundToPx() }) }.width(width).height(height).shadow(24.dp, RoundedCornerShape(8.dp)).pointerInput(window.id) { androidx.compose.foundation.gestures.detectTapGestures(onTap = { onFocus() }) }, shape = RoundedCornerShape(8.dp), color = if (desktopTheme == "Dark") Color(0xFF20252D) else Color(0xFFF8FAFD)) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(42.dp).background(Color(0xFFF0F3F8)).pointerInput(window.id) {
                 var px = window.x; var py = window.y
@@ -469,6 +482,7 @@ private fun AppWindow(window: DesktopWindow, screenWidth: androidx.compose.ui.un
             }
             Column(Modifier.fillMaxSize().padding(18.dp)) {
                 when (window.title) {
+                    "Settings" -> WindowsSettingsApp(settingsSection, onSettingsSection, desktopTheme, onDesktopTheme, wallpaperChoice, onWallpaperChoice)
                     "File Explorer" -> {
                         Text("Home", color = WinText, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(15.dp))
