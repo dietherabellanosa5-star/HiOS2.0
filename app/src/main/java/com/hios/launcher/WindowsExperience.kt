@@ -547,7 +547,7 @@ private fun QuickSettingsFlyout(
 @Composable
 private fun QuickTile(label: String, enabled: Boolean, onClick: () -> Unit, fg: Color) {
     Surface(
-        modifier = Modifier.weight(1f).height(62.dp).clickable(onClick = onClick),
+        modifier = Modifier.width(132.dp).height(62.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(8.dp),
         color = if (enabled) Color(0xFF0067C0) else Color(0xFF8995A5).copy(alpha = .22f)
     ) {
