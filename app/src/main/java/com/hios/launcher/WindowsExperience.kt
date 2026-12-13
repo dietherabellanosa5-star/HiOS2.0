@@ -209,8 +209,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
             onDragEnd = { dragDistance = 0f }
         )
     }.clickable { onUnlock() }) {
-        if (wallpaperChoice == "Bloom") BloomWallpaper(Modifier.fillMaxSize())
-        else Box(Modifier.fillMaxSize().background(when (wallpaperChoice) { "Blue" -> Brush.linearGradient(listOf(Color(0xFF071C3D), Color(0xFF1768A8))); "Purple" -> Brush.linearGradient(listOf(Color(0xFF21133D), Color(0xFF7651A8))); else -> Brush.linearGradient(listOf(Color(0xFF17202D), Color(0xFF34465C))) }))
+        BloomWallpaper(Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.08f), Color.Transparent, Color.Black.copy(.35f)))))
         Column(Modifier.align(Alignment.TopCenter).padding(top = 90.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             LiveClock(big = true)
@@ -286,7 +285,8 @@ private fun Desktop(apps: List<AppEntry>, prefs: android.content.SharedPreferenc
         searchOpen = false
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        BloomWallpaper(Modifier.fillMaxSize())
+        if (wallpaperChoice == "Bloom") BloomWallpaper(Modifier.fillMaxSize())
+        else Box(Modifier.fillMaxSize().background(when (wallpaperChoice) { "Blue" -> Brush.linearGradient(listOf(Color(0xFF071C3D), Color(0xFF1768A8))); "Purple" -> Brush.linearGradient(listOf(Color(0xFF21133D), Color(0xFF7651A8))); else -> Brush.linearGradient(listOf(Color(0xFF17202D), Color(0xFF34465C))) }))
         Column(Modifier.align(Alignment.TopStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             DesktopIcon("This PC", "pc") { openWindow("File Explorer") }
             DesktopIcon("Recycle Bin", "bin") { openWindow("Recycle Bin") }
@@ -491,6 +491,130 @@ private fun AppWindow(window: DesktopWindow, screenWidth: androidx.compose.ui.un
                     else -> {
                         Text(window.title, color = WinText, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                         Text("This is a launcher window. Android apps open in their own Android activity.", color = WinMuted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+private val settingsSections = listOf(
+    "System", "Bluetooth & devices", "Network & internet", "Personalization",
+    "Apps", "Accounts", "Time & language", "Gaming", "Accessibility",
+    "Privacy & security", "Windows Update"
+)
+
+@Composable
+private fun WindowsSettingsApp(
+    section: String,
+    onSection: (String) -> Unit,
+    theme: String,
+    onTheme: (String) -> Unit,
+    wallpaper: String,
+    onWallpaper: (String) -> Unit
+) {
+    val dark = theme == "Dark"
+    val fg = if (dark) Color(0xFFF2F4F8) else Color(0xFF202B3C)
+    val muted = if (dark) Color(0xFFB4BECC) else Color(0xFF657386)
+    val panel = if (dark) Color(0xFF2B313B) else Color(0xFFFFFFFF)
+    Row(Modifier.fillMaxSize().background(if (dark) Color(0xFF20252D) else Color(0xFFF3F6FA))) {
+        Column(
+            Modifier.width(112.dp).fillMaxHeight().background(if (dark) Color(0xFF252B34) else Color(0xFFE9EEF5)).padding(7.dp)
+        ) {
+            Text("Settings", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(5.dp))
+            Text("Find a setting", color = muted, fontSize = 9.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(panel).padding(7.dp))
+            Spacer(Modifier.height(7.dp))
+            androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(settingsSections) { item ->
+                    val selected = item == section
+                    Text(
+                        item,
+                        color = fg,
+                        fontSize = 9.sp,
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp))
+                            .background(if (selected) Color(0x223A8DE0) else Color.Transparent)
+                            .clickable { onSection(item) }.padding(horizontal = 6.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+        androidx.compose.foundation.lazy.LazyColumn(
+            Modifier.weight(1f).fillMaxHeight().padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            item {
+                Text(section, color = fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(when (section) {
+                    "Personalization" -> "Background, colors, themes and taskbar"
+                    "System" -> "Display, sound, notifications and power"
+                    "Bluetooth & devices" -> "Devices, printers and connected hardware"
+                    "Network & internet" -> "Wi-Fi, mobile hotspot and data usage"
+                    "Apps" -> "Installed apps and default applications"
+                    "Accounts" -> "Your account and sign-in options"
+                    "Time & language" -> "Language, region and date"
+                    "Gaming" -> "Game mode and capture preferences"
+                    "Accessibility" -> "Text size, visual effects and interaction"
+                    "Privacy & security" -> "App permissions and device security"
+                    else -> "Keep your desktop experience up to date"
+                }, color = muted, fontSize = 9.sp)
+            }
+            if (section == "Personalization") {
+                item {
+                    Text("Choose a theme", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Light", "Dark").forEach { option ->
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(7.dp))
+                                .border(if (theme == option) 2.dp else 1.dp, if (theme == option) WinBlue else Color(0xFF9BAABD), RoundedCornerShape(7.dp))
+                                .background(if (option == "Dark") Color(0xFF252B34) else Color.White)
+                                .clickable { onTheme(option) }.padding(7.dp)) {
+                                Box(Modifier.fillMaxWidth().height(40.dp).background(if (option == "Dark") Color(0xFF424B58) else Color(0xFFE8EDF4)))
+                                Text(option, color = if (option == "Dark") Color.White else WinText, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text("Background", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    listOf("Bloom", "Blue", "Purple", "Slate").forEach { choice ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+                            .background(panel).clickable { onWallpaper(choice) }.padding(7.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(34.dp).clip(RoundedCornerShape(5.dp)).background(when (choice) {
+                                "Bloom" -> Brush.linearGradient(listOf(Color(0xFF0B3974), Color(0xFF62C8F0)))
+                                "Blue" -> Brush.linearGradient(listOf(Color(0xFF071C3D), Color(0xFF1768A8)))
+                                "Purple" -> Brush.linearGradient(listOf(Color(0xFF21133D), Color(0xFF7651A8)))
+                                else -> Brush.linearGradient(listOf(Color(0xFF17202D), Color(0xFF718096)))
+                            }))
+                            Text(choice, color = fg, fontSize = 10.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                            if (wallpaper == choice) Text("✓", color = WinBlue, fontSize = 13.sp)
+                        }
+                    }
+                }
+                item {
+                    Text("Windows 11 themes", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Theme selection changes the desktop appearance. More theme packs can be added later.", color = muted, fontSize = 9.sp)
+                }
+            } else {
+                item {
+                    Surface(color = panel, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text(when (section) {
+                                "System" -> "Display  •  Sound  •  Notifications  •  Power"
+                                "Bluetooth & devices" -> "Bluetooth and connected device controls are managed by Android."
+                                "Network & internet" -> "Network controls are provided by your Android device."
+                                "Apps" -> "Open installed Android applications from Start or the desktop."
+                                "Accounts" -> "The desktop profile is local to this launcher."
+                                "Time & language" -> "The desktop clock follows your Android device's time and locale."
+                                "Gaming" -> "Gaming preferences for this desktop shell."
+                                "Accessibility" -> "Display and interaction options for this launcher."
+                                "Privacy & security" -> "Android controls app permissions and device privacy."
+                                else -> "You're running the latest launcher shell build."
+                            }, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.height(5.dp))
+                            Text("Some device-level controls must open Android settings because Android owns hardware, permissions and connectivity.", color = muted, fontSize = 9.sp, lineHeight = 13.sp)
+                        }
                     }
                 }
             }
