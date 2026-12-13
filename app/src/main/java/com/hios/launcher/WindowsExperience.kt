@@ -317,7 +317,8 @@ private fun Desktop(apps: List<AppEntry>, prefs: android.content.SharedPreferenc
             onLaunch = { onLaunch(it.packageName); startOpen = false },
             onExplorer = { openWindow("File Explorer") },
             onSettings = { openWindow("Settings") },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp),
+            dark = desktopTheme == "Dark"
         )
         Taskbar(
             onStart = { startOpen = !startOpen; searchOpen = false },
@@ -327,7 +328,8 @@ private fun Desktop(apps: List<AppEntry>, prefs: android.content.SharedPreferenc
                 val browser = apps.firstOrNull { it.name.contains("edge", true) || it.name.contains("chrome", true) || it.name.contains("browser", true) }
                 if (browser != null) onLaunch(browser.packageName) else openWindow("Microsoft Edge")
             },
-            onStore = { openWindow("Microsoft Store") }
+            onStore = { openWindow("Microsoft Store") },
+            dark = desktopTheme == "Dark"
         )
         val minimized = windows.filter { it.minimized }
         if (minimized.isNotEmpty()) Row(Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 62.dp)) {
@@ -346,19 +348,19 @@ private fun DesktopIcon(title: String, kind: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.Taskbar(onStart: () -> Unit, onSearch: () -> Unit, onExplorer: () -> Unit, onEdge: () -> Unit, onStore: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(54.dp).align(Alignment.BottomCenter).background(Color(0xEAF1F5FA))) {
+private fun androidx.compose.foundation.layout.BoxScope.Taskbar(onStart: () -> Unit, onSearch: () -> Unit, onExplorer: () -> Unit, onEdge: () -> Unit, onStore: () -> Unit, dark: Boolean = false) {
+    Box(Modifier.fillMaxWidth().height(54.dp).align(Alignment.BottomCenter).background(if (dark) Color(0xE6262C35) else Color(0xEAF1F5FA))) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             TaskIcon(onStart, "Start") { WindowsLogo(22.dp) }
-            TaskIcon(onSearch, "Search") { Icon(Icons.Default.Search, null, tint = WinText, modifier = Modifier.size(21.dp)) }
+            TaskIcon(onSearch, "Search") { Icon(Icons.Default.Search, null, tint = if (dark) Color.White else WinText, modifier = Modifier.size(21.dp)) }
             TaskIcon(onExplorer, "File Explorer") { Icon(Icons.Default.Folder, null, tint = Color(0xFFE5B84B), modifier = Modifier.size(22.dp)) }
             TaskIcon(onEdge, "Microsoft Edge") { Icon(Icons.Default.Public, null, tint = Color(0xFF1AA6C7), modifier = Modifier.size(22.dp)) }
             TaskIcon(onStore, "Microsoft Store") { Icon(Icons.Default.ShoppingBag, null, tint = Color(0xFF2477C8), modifier = Modifier.size(21.dp)) }
         }
         Row(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(Icons.Default.Wifi, "Network", tint = WinText, modifier = Modifier.size(15.dp))
-            Icon(Icons.Default.BatteryFull, "Battery", tint = WinText, modifier = Modifier.size(16.dp))
-            LiveClock(big = false, color = WinText)
+            Icon(Icons.Default.Wifi, "Network", tint = if (dark) Color.White else WinText, modifier = Modifier.size(15.dp))
+            Icon(Icons.Default.BatteryFull, "Battery", tint = if (dark) Color.White else WinText, modifier = Modifier.size(16.dp))
+            LiveClock(big = false, color = if (dark) Color.White else WinText)
         }
     }
 }
@@ -371,7 +373,9 @@ private fun TaskIcon(onClick: () -> Unit, description: String, content: @Composa
 }
 
 @Composable
-private fun StartMenu(apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onExplorer: () -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+private fun StartMenu(apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onExplorer: () -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false) {
+    val textColor = if (dark) Color(0xFFF1F4F8) else WinText
+    val mutedColor = if (dark) Color(0xFFB8C2D0) else WinMuted
     var query by remember { mutableStateOf("") }
     val pinnedNames = listOf("Edge", "File Explorer", "Settings", "Store", "Photos", "Calculator", "Notepad", "Camera")
     val pinned = pinnedNames.mapNotNull { name -> apps.firstOrNull { it.name.contains(name, true) } }.distinctBy { it.packageName }.take(8)
@@ -379,18 +383,18 @@ private fun StartMenu(apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onExpl
     Surface(
         modifier = modifier.fillMaxWidth(.94f).widthIn(max = 560.dp).heightIn(max = 470.dp),
         shape = RoundedCornerShape(9.dp),
-        color = Color(0xF2F2F5F9),
+        color = if (dark) Color(0xF22B313B) else Color(0xF2F2F5F9),
         shadowElevation = 28.dp,
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .8f))
     ) {
         Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
-            Surface(color = Color.White, shape = RoundedCornerShape(5.dp), modifier = Modifier.fillMaxWidth().height(38.dp)) {
+            Surface(color = if (dark) Color(0xFF3A424E) else Color.White, shape = RoundedCornerShape(5.dp), modifier = Modifier.fillMaxWidth().height(38.dp)) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Search, null, tint = Color(0xFF53657A), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) Text("Search for apps, settings, and documents", color = Color(0xFF7C8998), fontSize = 12.sp)
-                        BasicTextField(value = query, onValueChange = { query = it }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = WinText, fontSize = 12.sp), modifier = Modifier.fillMaxWidth())
+                        BasicTextField(value = query, onValueChange = { query = it }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = textColor, fontSize = 12.sp), modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -420,7 +424,7 @@ private fun StartMenu(apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onExpl
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("File Explorer", color = WinText, fontSize = 11.sp)
-                    Text("Recently opened", color = WinMuted, fontSize = 9.sp)
+                    Text("Recently opened", color = mutedColor, fontSize = 9.sp)
                 }
             }
             Row(Modifier.fillMaxWidth().clickable(onClick = onSettings).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
