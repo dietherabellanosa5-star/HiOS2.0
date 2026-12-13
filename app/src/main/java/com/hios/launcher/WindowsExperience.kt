@@ -579,7 +579,7 @@ private fun AppWindow(window: DesktopWindow, screenWidth: androidx.compose.ui.un
     val height = if (window.maximized) screenHeight - 54.dp else window.height.dp.coerceAtMost(screenHeight - 54.dp)
     val x = if (window.maximized) 0f else window.x
     val y = if (window.maximized) 0f else window.y
-    Surface(Modifier.offset { IntOffset(with(density) { x.dp.roundToPx() }, with(density) { y.dp.roundToPx() }) }.width(width).height(height).shadow(24.dp, RoundedCornerShape(8.dp)).pointerInput(window.id) { androidx.compose.foundation.gestures.detectTapGestures(onTap = { onFocus() }) }, shape = RoundedCornerShape(8.dp), color = if (desktopTheme == "Dark") Color(0xFF20252D) else Color(0xFFF8FAFD)) {
+    Surface(Modifier.offset { IntOffset(with(density) { x.dp.roundToPx() }, with(density) { y.dp.roundToPx() }) }.width(width).height(height).shadow(24.dp, RoundedCornerShape(8.dp)).clickable { onFocus() }, shape = RoundedCornerShape(8.dp), color = if (desktopTheme == "Dark") Color(0xFF20252D) else Color(0xFFF8FAFD)) {
         Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(42.dp).background(if (desktopTheme == "Dark") Color(0xFF303743) else Color(0xFFF0F3F8)).pointerInput(window.id) {
