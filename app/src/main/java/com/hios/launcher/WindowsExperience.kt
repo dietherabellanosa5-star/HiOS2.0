@@ -398,6 +398,7 @@ private fun StartMenu(apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onExpl
     val textColor = if (dark) Color(0xFFF1F4F8) else WinText
     val mutedColor = if (dark) Color(0xFFB8C2D0) else WinMuted
     var query by remember { mutableStateOf("") }
+    var showAllApps by remember { mutableStateOf(false) }
     val pinnedNames = listOf("Edge", "File Explorer", "Settings", "Store", "Photos", "Calculator", "Notepad", "Camera")
     val pinned = pinnedNames.mapNotNull { name -> apps.firstOrNull { it.name.contains(name, true) } }.distinctBy { it.packageName }.take(8)
     val filtered = apps.filter { it.name.contains(query, true) }.take(12)
@@ -422,16 +423,16 @@ private fun StartMenu(apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onExpl
             Spacer(Modifier.height(19.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (query.isEmpty()) "Pinned" else "Search results", color = textColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text("All apps  ›", color = WinBlue, fontSize = 11.sp)
+                Text(if (showAllApps) "Pinned  ‹" else "All apps  ›", color = WinBlue, fontSize = 11.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { showAllApps = !showAllApps }.padding(5.dp))
             }
             Spacer(Modifier.height(10.dp))
-            val displayed = if (query.isEmpty()) pinned else filtered
+            val displayed = if (query.isNotEmpty()) filtered else if (showAllApps) apps.take(40) else pinned
             LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.heightIn(min = 118.dp, max = 170.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(displayed, key = { it.packageName }) { app ->
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).clickable { onLaunch(app) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         AppIcon(app, 31)
                         Spacer(Modifier.height(5.dp))
-                        Text(app.name, color = WinText, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(app.name, color = textColor, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
