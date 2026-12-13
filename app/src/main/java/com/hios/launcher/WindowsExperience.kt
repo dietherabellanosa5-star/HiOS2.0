@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -469,6 +470,7 @@ private fun AppWindow(window: DesktopWindow, screenWidth: androidx.compose.ui.un
     val x = if (window.maximized) 0f else window.x
     val y = if (window.maximized) 0f else window.y
     Surface(Modifier.offset { IntOffset(with(density) { x.dp.roundToPx() }, with(density) { y.dp.roundToPx() }) }.width(width).height(height).shadow(24.dp, RoundedCornerShape(8.dp)).pointerInput(window.id) { androidx.compose.foundation.gestures.detectTapGestures(onTap = { onFocus() }) }, shape = RoundedCornerShape(8.dp), color = if (desktopTheme == "Dark") Color(0xFF20252D) else Color(0xFFF8FAFD)) {
+        Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(42.dp).background(Color(0xFFF0F3F8)).pointerInput(window.id) {
                 var px = window.x; var py = window.y
@@ -494,6 +496,23 @@ private fun AppWindow(window: DesktopWindow, screenWidth: androidx.compose.ui.un
                     }
                 }
             }
+        }
+        if (!window.maximized) {
+            Box(Modifier.align(Alignment.BottomEnd).size(26.dp)
+                .pointerInput(window.id) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        with(density) {
+                            onChange(window.copy(
+                                width = (window.width + drag.x.toDp().value).coerceIn(240f, (screenWidth - x.dp).value),
+                                height = (window.height + drag.y.toDp().value).coerceIn(220f, (screenHeight - y.dp - 54.dp).value)
+                            ))
+                        }
+                    }
+                }, contentAlignment = Alignment.Center) {
+                Text("◢", color = WinMuted.copy(alpha = .75f), fontSize = 16.sp)
+            }
+        }
         }
     }
 }
